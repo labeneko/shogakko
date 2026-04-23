@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>実在小学校名・都道府県特定クイズ</title>
+<style>
+  :root {
+    --green: #00a86b;
+    --orange: #ff7f50;
+    --bg: #f8f9fa;
+    --text: #333333;
+    --light-gray: #e9ecef;
+  }
+  
+  body {
+    font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.5;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 800px;
+    padding: 20px;
+    box-sizing: border-box;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .screen {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    flex-grow: 1;
+  }
+
+  .active-screen {
+    display: flex;
+  }
+
+  /* Typography & Buttons */
+  h1 {
+    font-size: clamp(28px, 6vw, 48px);
+    color: var(--green);
+    text-align: center;
+    margin-bottom: 40px;
+  }
+
+  .btn {
+    background-color: var(--orange);
+    color: #ffffff;
+    font-size: clamp(24px, 5vw, 36px);
+    font-weight: bold;
+    padding: 20px 40px;
+    border: none;
+    cursor: pointer;
+    text-decoration: none;
+    text-align: center;
+    transition: background-color 0.2s;
+    width: 100%;
+    max-width: 400px;
+    display: inline-block;
+    box-sizing: border-box;
+  }
+  
+  .btn:hover { background-color: #e67343; }
+  .btn-green { background-color: var(--green); }
+  .btn-green:hover { background-color: #00935d; }
+
+  /* Quiz Screen Elements */
+  .quiz-header {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    font-size: clamp(20px, 4vw, 28px);
+    font-weight: bold;
+    border-bottom: 4px solid var(--text);
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+  }
+
+  .timer-container {
+    width: 100%;
+    height: 60px;
+    background: var(--light-gray);
+    position: relative;
+    margin-bottom: 30px;
+    overflow: hidden;
+  }
+
+  .timer-bar {
+    height: 100%;
+    width: 100%;
+    background: var(--orange);
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  .timer-marks {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    z-index: 2;
+  }
+
+  .timer-mark {
+    flex: 1;
+    border-right: 2px solid var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    font-weight: bold;
+    font-size: clamp(16px, 3vw, 24px);
+    text-shadow: 1px 1px 0px rgba(0,0,0,0.3);
+  }
+  .timer-mark:last-child { border-right: none; }
+
+  .school-name {
+    font-size: clamp(32px, 8vw, 64px);
+    font-weight: 900;
+    color: var(--green);
+    margin: 20px 0 10px 0;
+    text-align: center;
+    word-break: keep-all;
+  }
+
+  .points-display {
+    font-size: clamp(24px, 5vw, 36px);
+    font-weight: bold;
+    margin-bottom: 30px;
+    text-align: center;
+  }
+
+  /* Hints */
+  .hints-container {
+    width: 100%;
+    margin-bottom: 30px;
+  }
+
+  .hint-box {
+    background: var(--light-gray);
+    color: #777777;
+    padding: 20px;
+    margin-bottom: 15px;
+    font-size: clamp(18px, 4vw, 28px);
+    font-weight: bold;
+    border-left: 12px solid #cccccc;
+    transition: all 0.3s ease;
+  }
+
+  .hint-box.unlocked {
+    background: #ffffff;
+    color: var(--text);
+    border: 4px solid var(--green);
+    border-left: 12px solid var(--green);
+  }
+
+  .hint-label { font-size: 0.8em; margin-bottom: 5px; display: block; color: var(--green); }
+
+  /* Choices Grid */
+  .choices-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    width: 100%;
+    margin-bottom: 40px;
+  }
+
+  @media (max-width: 600px) {
+    .choices-grid { grid-template-columns: 1fr; }
+  }
+
+  /* Popup Overlay */
+  .overlay {
+    position: fixed;
+    top: 0; left: 0; width: 100vw; height: 100vh;
+    background: rgba(0,0,0,0.85);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+
+  .popup {
+    background: var(--bg);
+    padding: 40px;
+    width: 90%;
+    max-width: 600px;
+    text-align: center;
+    box-sizing: border-box;
+  }
+
+  .popup-title {
+    font-size: clamp(40px, 8vw, 64px);
+    font-weight: 900;
+    margin: 0 0 20px 0;
+  }
+
+  .popup-title.correct { color: var(--green); }
+  .popup-title.incorrect { color: var(--orange); }
+
+  .popup-answer {
+    font-size: clamp(24px, 5vw, 40px);
+    font-weight: bold;
+    margin-bottom: 30px;
+  }
+
+  .map-link {
+    display: block;
+    font-size: clamp(20px, 4vw, 28px);
+    color: var(--green);
+    font-weight: bold;
+    margin-bottom: 40px;
+    text-decoration: underline;
+  }
+
+  /* Result Screen */
+  .result-score {
+    font-size: clamp(64px, 12vw, 120px);
+    font-weight: 900;
+    color: var(--orange);
+    margin: 20px 0;
+  }
+  
+  .result-rank {
+    font-size: clamp(24px, 5vw, 40px);
+    font-weight: bold;
+    margin-bottom: 40px;
+    text-align: center;
+  }
+
+  .result-list {
+    width: 100%;
+    list-style: none;
+    padding: 0;
+    margin: 0 0 40px 0;
+  }
+
+  .result-list li {
+    background: #ffffff;
+    padding: 20px;
+    margin-bottom: 10px;
+    border-left: 8px solid var(--green);
+    font-size: clamp(18px, 4vw, 24px);
+    font-weight: bold;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  @media (max-width: 600px) {
+    .result-list li {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div id="top-screen" class="screen active-screen">
+    <h1 style="margin-top: 10vh;">実在小学校名<br>都道府県特定クイズ</h1>
+    <button class="btn" onclick="startGame()">クイズを開始</button>
+  </div>
+
+  <div id="quiz-screen" class="screen">
+    <div class="quiz-header">
+      <div id="progress-text">第 1 問 / 10問</div>
+      <div id="total-score-text">スコア: 0</div>
+    </div>
+
+    <div class="timer-container">
+      <div class="timer-bar" id="timer-bar"></div>
+      <div class="timer-marks">
+        <div class="timer-mark">1点</div>
+        <div class="timer-mark">4点</div>
+        <div class="timer-mark">7点</div>
+        <div class="timer-mark">10点</div>
+      </div>
+    </div>
+
+    <div id="school-name" class="school-name">小学校名</div>
+    <div id="current-points" class="points-display">現在獲得可能: 10点</div>
+
+    <div class="hints-container">
+      <div id="hint1" class="hint-box">ヒント1: 5秒経過で解禁</div>
+      <div id="hint2" class="hint-box">ヒント2: 10秒経過で解禁</div>
+      <div id="hint3" class="hint-box">ヒント3: 15秒経過で解禁</div>
+    </div>
+
+    <div id="choices" class="choices-grid">
+      </div>
+  </div>
+
+  <div id="result-screen" class="screen">
+    <h1>最終結果</h1>
+    <div id="final-score" class="result-score">0</div>
+    <div id="result-rank" class="result-rank">ランクメッセージ</div>
+    
+    <ul id="result-list" class="result-list">
+      </ul>
+    
+    <button class="btn btn-green" onclick="location.reload()">タイトルへ戻る</button>
+  </div>
+</div>
+
+<div id="popup-overlay" class="overlay">
+  <div class="popup">
+    <p id="popup-title" class="popup-title">判定</p>
+    <p id="popup-answer" class="popup-answer">正解の都道府県</p>
+    <p id="popup-earned" style="font-size: 24px; font-weight: bold; margin-bottom: 20px;">獲得: 0点</p>
+    <a id="popup-map" class="map-link" href="#" target="_blank" rel="noopener noreferrer">Googleマップで検索</a>
+    <button class="btn" onclick="nextQuestion()">次の問題へ</button>
+  </div>
+</div>
+
+<script>
+// 全国47都道府県データ（誤答生成用）
+const ALL_PREFECTURES = [
+  "北海道", "青森県", "岩手県", "宮城県", "秋田県", "山形県", "福島県",
+  "茨城県", "栃木県", "群馬県", "埼玉県", "千葉県", "東京都", "神奈川県",
+  "新潟県", "富山県", "石川県", "福井県", "山梨県", "長野県", "岐阜県",
+  "静岡県", "愛知県", "三重県", "滋賀県", "京都府", "大阪府", "兵庫県",
+  "奈良県", "和歌山県", "鳥取県", "島根県", "岡山県", "広島県", "山口県",
+  "徳島県", "香川県", "愛媛県", "高知県", "福岡県", "佐賀県", "長崎県",
+  "熊本県", "大分県", "宮崎県", "鹿児島県", "沖縄県"
+];
+
+// 出題プール（50問に拡張）
+const QUESTION_POOL = [
+  { name: "虹の丘小学校", prefecture: "宮城県", hint1: "郊外の丘陵地に開発されたニュータウン内に位置し、地域と連携した実践的な防災学習に取り組んでいる。", hint2: "東北地方", hint3: "仙台市" },
+  { name: "森の里小学校", prefecture: "神奈川県", hint1: "大学や研究所が集積する計画都市の中心に位置し、豊かな緑と公園に囲まれた環境を持つ。", hint2: "関東平野南部", hint3: "厚木市" },
+  { name: "なぎさ公園小学校", prefecture: "広島県", hint1: "海沿いの埋立地に設立された私立校で、校舎に特徴的な芝生屋根を持つことで知られる。", hint2: "瀬戸内海沿岸", hint3: "広島市" },
+  { name: "みずき小学校", prefecture: "千葉県", hint1: "新興住宅地の中にあり、自然との共生をテーマに、壁のないオープンスペース型の校舎を採用している。", hint2: "関東地方東部", hint3: "野田市" },
+  { name: "もえぎ野小学校", prefecture: "神奈川県", hint1: "なだらかな丘陵地を切り開いた住宅街にあり、近隣には地域のシンボルとなる大きな池がある。", hint2: "関東平野", hint3: "横浜市" },
+  { name: "ゆりのき台小学校", prefecture: "兵庫県", hint1: "広大なニュータウン内にあり、美しい並木道が続く地域に位置する。", hint2: "近畿地方", hint3: "三田市" },
+  { name: "きのくに子どもの村小学校", prefecture: "和歌山県", hint1: "体験学習を中心とした独自の教育方針を持ち、テストや通知表がないことで知られる。", hint2: "紀伊半島", hint3: "橋本市" },
+  { name: "どんぐり向方小学校", prefecture: "長野県", hint1: "自然豊かな山間部にあり、少人数制の独自の教育を行っている。", hint2: "中部地方", hint3: "天龍村" },
+  { name: "海星小学校", prefecture: "長崎県", hint1: "キリスト教カトリックの精神に基づく教育を行う、伝統ある私立校。", hint2: "九州地方北西部", hint3: "長崎市" },
+  { name: "光の村智洋小学校", prefecture: "高知県", hint1: "全寮制で自立を目指す独自の教育を実践している。", hint2: "四国地方南部", hint3: "土佐市" },
+  { name: "はるひ野小学校", prefecture: "神奈川県", hint1: "小中一貫校として設立され、ニュータウンの中心に位置する。校舎は開放的なデザインが特徴。", hint2: "関東平野", hint3: "川崎市" },
+  { name: "おおぐろの森小学校", prefecture: "千葉県", hint1: "木造校舎としては国内最大級の規模を誇り、環境に配慮した設計がなされている。", hint2: "関東平野", hint3: "流山市" },
+  { name: "ゆいの杜小学校", prefecture: "栃木県", hint1: "工業団地周辺に開発された新しい街に位置し、次世代型路面電車の沿線にある。", hint2: "関東地方北部", hint3: "宇都宮市" },
+  { name: "いには野小学校", prefecture: "千葉県", hint1: "広大なニュータウンの東端に位置し、豊かな自然と近代的な住宅街が調和した環境にある。", hint2: "下総台地", hint3: "印西市" },
+  { name: "みなみ野小学校", prefecture: "東京都", hint1: "丘陵地帯に広がる大規模ニュータウン内にあり、環境教育に力を入れている。", hint2: "関東山地周辺", hint3: "八王子市" },
+  { name: "つづきの丘小学校", prefecture: "神奈川県", hint1: "緑道や公園が整備された計画都市にあり、地域住民との交流拠点としても機能する。", hint2: "関東地方南部", hint3: "横浜市" },
+  { name: "あやめ池小学校", prefecture: "奈良県", hint1: "かつて遊園地があった風光明媚な池の畔に隣接し、落ち着いた住宅街に位置する。", hint2: "近畿地方", hint3: "奈良市" },
+  { name: "すすき野小学校", prefecture: "神奈川県", hint1: "起伏のある地形に開発された住宅地にあり、周辺には団地や公園が多く点在する。", hint2: "関東平野南部", hint3: "横浜市" },
+  { name: "あいの里東小学校", prefecture: "北海道", hint1: "計画的にデザインされたニュータウン内にあり、冬場は雪を活用した独自の体育授業が行われる。", hint2: "石狩平野", hint3: "札幌市" },
+  { name: "市が洞小学校", prefecture: "愛知県", hint1: "万博開催を機に急速に発展したエリアにあり、児童数の増加に伴い新設された。", hint2: "濃尾平野周辺", hint3: "長久手市" },
+  { name: "みどり坂小学校", prefecture: "広島県", hint1: "山を切り開いて造られた巨大な住宅団地内にあり、坂道の多い通学路が特徴。", hint2: "瀬戸内海沿岸", hint3: "広島市" },
+  { name: "アイランドシティ小学校", prefecture: "福岡県", hint1: "人工島に建設された先進的なモデル校で、隣接する中学校と連携した教育を実施。", hint2: "玄界灘沿岸", hint3: "福岡市" },
+  { name: "ひびきの小学校", prefecture: "福岡県", hint1: "学術研究都市の一部として整備された住宅街にあり、大学との連携授業も行われる。", hint2: "九州地方北部", hint3: "北九州市" },
+  { name: "彩橋小学校", prefecture: "沖縄県", hint1: "海中道路を渡った先にある島々に住む児童が通い、海に囲まれた開放的な環境。", hint2: "南西諸島", hint3: "うるま市" },
+  { name: "星峯東小学校", prefecture: "鹿児島県", hint1: "高台に位置する大規模な新興住宅地にあり、活火山の降灰に備えた設備を備える。", hint2: "薩摩半島", hint3: "鹿児島市" },
+  { name: "みはら大地小学校", prefecture: "大阪府", hint1: "複数の学校が統合して誕生し、敷地内には広大な芝生広場が整備されている。", hint2: "大阪平野", hint3: "堺市" },
+  { name: "千里たけみ小学校", prefecture: "大阪府", hint1: "日本初の大規模ニュータウン内にあり、少子化による再編で新しい名称となった。", hint2: "摂津国", hint3: "吹田市" },
+  { name: "御所東小学校", prefecture: "京都府", hint1: "歴史的建造物が並ぶエリアの近くに新設され、和風モダンな意匠を取り入れた校舎。", hint2: "山城国", hint3: "京都市" },
+  { name: "美南小学校", prefecture: "埼玉県", hint1: "新駅開業に伴い区画整理されたエリアにあり、地域開放型の図書室を備える。", hint2: "関東平野", hint3: "吉川市" },
+  { name: "学園の森小学校", prefecture: "茨城県", hint1: "研究機関が立ち並ぶ都市部にあり、教育への関心が高い地域性に合わせたカリキュラム。", hint2: "常陸国", hint3: "つくば市" },
+  { name: "つきのわ小学校", prefecture: "埼玉県", hint1: "森林を残しつつ開発されたエコタウン内にあり、自然観察の授業が盛ん。", hint2: "関東平野", hint3: "滑川町" },
+  { name: "こてはし台小学校", prefecture: "千葉県", hint1: "昭和後期に造成された落ち着いた住宅街にあり、地域ボランティアの支援が手厚い。", hint2: "房総半島", hint3: "千葉市" },
+  { name: "夢が丘小学校", prefecture: "東京都", hint1: "多摩川の支流近くの丘陵地にあり、広々とした校庭と近代的な設備を持つ。", hint2: "多摩地方", hint3: "日野市" },
+  { name: "百合丘小学校", prefecture: "神奈川県", hint1: "坂の多い地形に建つ伝統ある学校で、吹奏楽や合唱などの音楽活動が盛ん。", hint2: "武蔵国", hint3: "川崎市" },
+  { name: "青葉はつが野小学校", prefecture: "大阪府", hint1: "豊かな緑に囲まれたニュータウン内にあり、木材を多用した温かみのある校舎が特徴。", hint2: "和泉国", hint3: "和泉市" },
+  { name: "御所野小学校", prefecture: "秋田県", hint1: "大型商業施設や工業団地が隣接する新市街地にあり、周辺には縄文時代の遺跡公園がある。", hint2: "東北地方日本海側", hint3: "秋田市" },
+  { name: "みはらしの丘小学校", prefecture: "山形県", hint1: "見晴らしの良い高台に開発されたニュータウンにあり、周囲の山々を一望できる。", hint2: "東北地方", hint3: "山形市" },
+  { name: "さぎの森小学校", prefecture: "埼玉県", hint1: "周辺には水田や小川が残り、野鳥が飛来する自然環境を活かしたビオトープがある。", hint2: "武蔵国", hint3: "ふじみ野市" },
+  { name: "真舟小学校", prefecture: "千葉県", hint1: "海から少し内陸に入った小高い丘の上にあり、住宅街の中心に位置する。", hint2: "房総半島", hint3: "木更津市" },
+  { name: "汐見台小学校", prefecture: "神奈川県", hint1: "海風を感じる穏やかな気候のエリアにあり、マリンスポーツや海岸清掃の体験学習がある。", hint2: "相模湾沿岸", hint3: "茅ヶ崎市" },
+  { name: "希望が丘小学校", prefecture: "新潟県", hint1: "大河のほとりに広がる住宅街にあり、冬は雪国ならではの行事が行われる。", hint2: "越後国", hint3: "長岡市" },
+  { name: "夕日寺小学校", prefecture: "石川県", hint1: "豊かな里山環境に恵まれた地域にあり、自然保護や農業体験を通じた情操教育を重視。", hint2: "北陸地方", hint3: "金沢市" },
+  { name: "社南小学校", prefecture: "福井県", hint1: "歴史ある神社の南側に位置する住宅街にあり、地域に根ざした伝統文化の学習を行う。", hint2: "越前国", hint3: "福井市" },
+  { name: "可美小学校", prefecture: "静岡県", hint1: "工業地域と住宅街が混在するエリアにあり、ものづくりに関する体験学習が盛ん。", hint2: "遠江国", hint3: "浜松市" },
+  { name: "極楽小学校", prefecture: "愛知県", hint1: "珍しい名称で知られ、起伏のある住宅地帯に位置し、活発な地域交流が行われている。", hint2: "尾張国", hint3: "名古屋市" },
+  { name: "黒野小学校", prefecture: "岐阜県", hint1: "かつて鉄軌道が走っていた郊外のエリアにあり、のどかな田園風景と住宅地が混在する。", hint2: "美濃国", hint3: "岐阜市" },
+  { name: "真美ヶ丘西小学校", prefecture: "奈良県", hint1: "広大な丘陵地に計画された大規模ニュータウン内にあり、整備された歩行者専用道で通学できる。", hint2: "近畿地方", hint3: "香芝市" },
+  { name: "雲雀丘小学校", prefecture: "兵庫県", hint1: "斜面に沿って高級住宅街が広がるエリアにあり、周辺には私立学校も多く集まる。", hint2: "阪神地方", hint3: "宝塚市" },
+  { name: "陽光台小学校", prefecture: "神奈川県", hint1: "広大な平野部の計画都市にあり、近くには宇宙開発に関連する研究施設が存在する。", hint2: "相模国", hint3: "相模原市" },
+  { name: "つつじが丘小学校", prefecture: "愛知県", hint1: "丘陵地を切り開いた住宅団地にあり、春になると周辺には学校名に由来する花が咲き誇る。", hint2: "三河国", hint3: "豊橋市" }
+];
+
+// ゲーム状態管理
+let currentQuestions = [];
+let currentIndex = 0;
+let totalScore = 0;
+let timerInterval;
+let startTime;
+let currentPoints = 10;
+let resultLog = [];
+
+function shuffle(array) {
+  let a = [...array];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function startGame() {
+  document.getElementById('top-screen').classList.remove('active-screen');
+  document.getElementById('quiz-screen').classList.add('active-screen');
+  
+  // プール全体からシャッフルして10問を抽出
+  currentQuestions = shuffle(QUESTION_POOL).slice(0, 10);
+  currentIndex = 0;
+  totalScore = 0;
+  resultLog = [];
+  
+  loadQuestion();
+}
+
+function loadQuestion() {
+  const q = currentQuestions[currentIndex];
+  document.getElementById('progress-text').innerText = `第 ${currentIndex + 1} 問 / 10問`;
+  document.getElementById('total-score-text').innerText = `スコア: ${totalScore}`;
+  document.getElementById('school-name').innerText = q.name;
+  
+  // ヒントのリセット
+  const hints = [
+    { id: 'hint1', text: 'ヒント1: 5秒経過で解禁' },
+    { id: 'hint2', text: 'ヒント2: 10秒経過で解禁' },
+    { id: 'hint3', text: 'ヒント3: 15秒経過で解禁' }
+  ];
+  hints.forEach(h => {
+    const el = document.getElementById(h.id);
+    el.innerText = h.text;
+    el.className = 'hint-box';
+  });
+
+  // 選択肢の生成 (正解1 + ランダムな誤答3)
+  const wrongPrefectures = shuffle(ALL_PREFECTURES.filter(p => p !== q.prefecture)).slice(0, 3);
+  const choices = shuffle([q.prefecture, ...wrongPrefectures]);
+  
+  const choicesContainer = document.getElementById('choices');
+  choicesContainer.innerHTML = '';
+  choices.forEach(pref => {
+    const btn = document.createElement('button');
+    btn.className = 'btn';
+    btn.innerText = pref;
+    btn.onclick = () => handleAnswer(pref);
+    choicesContainer.appendChild(btn);
+  });
+
+  startTimer();
+}
+
+function startTimer() {
+  startTime = Date.now();
+  currentPoints = 10;
+  document.getElementById('current-points').innerText = `現在獲得可能: ${currentPoints}点`;
+  document.getElementById('timer-bar').style.width = '100%';
+
+  timerInterval = setInterval(() => {
+    let elapsed = (Date.now() - startTime) / 1000;
+    
+    if (elapsed >= 20) {
+      elapsed = 20;
+      updateUI(elapsed);
+      clearInterval(timerInterval);
+      handleAnswer(null); // 時間切れ
+    } else {
+      updateUI(elapsed);
+    }
+  }, 50);
+}
+
+function updateUI(elapsed) {
+  const q = currentQuestions[currentIndex];
+  let progressPercent = 100 - (elapsed / 20) * 100;
+  document.getElementById('timer-bar').style.width = `${progressPercent}%`;
+
+  if (elapsed >= 15) {
+    currentPoints = 1;
+    unlockHint('hint1', q.hint1);
+    unlockHint('hint2', q.hint2);
+    unlockHint('hint3', q.hint3);
+  } else if (elapsed >= 10) {
+    currentPoints = 4;
+    unlockHint('hint1', q.hint1);
+    unlockHint('hint2', q.hint2);
+  } else if (elapsed >= 5) {
+    currentPoints = 7;
+    unlockHint('hint1', q.hint1);
+  } else {
+    currentPoints = 10;
+  }
+  
+  document.getElementById('current-points').innerText = `現在獲得可能: ${currentPoints}点`;
+}
+
+function unlockHint(id, text) {
+  const el = document.getElementById(id);
+  if (!el.classList.contains('unlocked')) {
+    el.classList.add('unlocked');
+    const label = id === 'hint1' ? 'ヒント1' : id === 'hint2' ? 'ヒント2' : 'ヒント3';
+    el.innerHTML = `<span class="hint-label">${label}</span>${text}`;
+  }
+}
+
+function handleAnswer(selectedPrefecture) {
+  clearInterval(timerInterval);
+  const q = currentQuestions[currentIndex];
+  const isCorrect = selectedPrefecture === q.prefecture;
+  const earned = isCorrect ? currentPoints : 0;
+  
+  if (isCorrect) totalScore += earned;
+
+  // ログの記録
+  resultLog.push({
+    school: q.name,
+    prefecture: q.prefecture,
+    earned: earned
+  });
+
+  // 判定ポップアップ表示
+  const popupTitle = document.getElementById('popup-title');
+  if (selectedPrefecture === null) {
+    popupTitle.innerText = "時間切れ";
+    popupTitle.className = "popup-title incorrect";
+  } else if (isCorrect) {
+    popupTitle.innerText = "正解";
+    popupTitle.className = "popup-title correct";
+  } else {
+    popupTitle.innerText = "不正解";
+    popupTitle.className = "popup-title incorrect";
+  }
+
+  document.getElementById('popup-answer').innerText = `正解: ${q.prefecture}`;
+  document.getElementById('popup-earned').innerText = `獲得: ${earned}点`;
+  
+  // Googleマップリンクの自動生成
+  const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q.name + ' ' + q.prefecture)}`;
+  document.getElementById('popup-map').href = mapUrl;
+
+  document.getElementById('popup-overlay').style.display = 'flex';
+}
+
+function nextQuestion() {
+  document.getElementById('popup-overlay').style.display = 'none';
+  currentIndex++;
+  
+  if (currentIndex >= currentQuestions.length) {
+    showResult();
+  } else {
+    loadQuestion();
+  }
+}
+
+function showResult() {
+  document.getElementById('quiz-screen').classList.remove('active-screen');
+  document.getElementById('result-screen').classList.add('active-screen');
+  
+  document.getElementById('final-score').innerText = totalScore;
+  
+  let rankText = "";
+  if (totalScore === 100) rankText = "完全制覇の地理マスター";
+  else if (totalScore >= 80) rankText = "優秀な地理マスター";
+  else if (totalScore >= 50) rankText = "優れた地理センス";
+  else if (totalScore >= 10) rankText = "さらなる探求へ";
+  else rankText = "まずは身近な地域から";
+  
+  document.getElementById('result-rank').innerText = rankText;
+
+  const listContainer = document.getElementById('result-list');
+  listContainer.innerHTML = '';
+  
+  resultLog.forEach(log => {
+    const li = document.createElement('li');
+    
+    const textSpan = document.createElement('span');
+    textSpan.innerText = `${log.school} (${log.prefecture}) - ${log.earned}点`;
+    
+    const mapLink = document.createElement('a');
+    mapLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(log.school + ' ' + log.prefecture)}`;
+    mapLink.target = "_blank";
+    mapLink.rel = "noopener noreferrer";
+    mapLink.innerText = "マップで確認";
+    mapLink.style.color = "var(--green)";
+    mapLink.style.textDecoration = "underline";
+    mapLink.style.whiteSpace = "nowrap";
+
+    li.appendChild(textSpan);
+    li.appendChild(mapLink);
+    listContainer.appendChild(li);
+  });
+}
+</script>
+</body>
+</html>
