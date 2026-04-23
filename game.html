@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Advanced Pack Hunter - Physical Impact</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            touch-action: none;
+            background-color: #020617;
+            margin: 0;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Segoe UI', sans-serif;
+        }
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 60px rgba(239, 68, 68, 0.3);
+            border-radius: 16px;
+            overflow: hidden;
+            border: 2px solid #451a1a;
+            background: #0f172a;
+        }
+        canvas {
+            display: block;
+            background: radial-gradient(circle at center, #1e1b4b 0%, #020617 100%);
+        }
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(2, 6, 23, 0.95);
+            color: white;
+            z-index: 10;
+        }
+        .hidden { display: none !important; }
+        .btn {
+            background: linear-gradient(135deg, #ef4444 0%, #991b1b 100%);
+            color: white;
+            padding: 14px 44px;
+            border-radius: 9999px;
+            font-weight: 800;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            margin-top: 20px;
+            text-transform: uppercase;
+            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.4);
+        }
+        .btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 6px 20px rgba(239, 68, 68, 0.6);
+        }
+        .stats {
+            position: absolute;
+            top: 15px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            color: #f87171;
+            font-weight: bold;
+            font-size: 14px;
+            z-index: 5;
+            pointer-events: none;
+        }
+        .life-heart {
+            color: #ef4444;
+            font-size: 18px;
+            text-shadow: 0 0 10px rgba(239, 68, 68, 0.8);
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="stats">
+        <div id="lives-display" class="flex gap-1"></div>
+        <div id="ball-count-display">BALLS: 1</div>
+    </div>
+
+    <canvas id="breakoutCanvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1 class="text-4xl font-black mb-2 text-red-600 italic tracking-tighter">ULTIMATE HUNTER</h1>
+        <p class="text-slate-400 text-center px-8 text-sm leading-relaxed">
+            AIたちは「集団」であなたを押し出し、ハメようとします。<br>
+            そして、彼らは本気でボールを避けます。<br>
+            <span class="text-white font-bold underline">物理的な重み</span>を感じながら生き残れ。<br>
+            <span class="text-red-400 font-bold">LIFE: 3</span>
+        </p>
+        <button class="btn" onclick="startGame()">サバイバル開始</button>
+    </div>
+
+    <div id="gameover-screen" class="overlay hidden">
+        <h2 class="text-5xl font-black text-red-500 mb-2">DESTROYED</h2>
+        <p id="final-stats" class="text-xl mb-4 text-slate-300"></p>
+        <button class="btn" onclick="resetGame()">リトライ</button>
+    </div>
+
+    <div id="win-screen" class="overlay hidden">
+        <h2 class="text-5xl font-black text-yellow-400 mb-2">SURVIVAL MASTER</h2>
+        <p class="text-xl mb-4 text-slate-300">知能を持ったブロック共を殲滅しました！</p>
+        <button class="btn" onclick="resetGame()">再戦する</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById("breakoutCanvas");
+    const ctx = canvas.getContext("2d");
+    
+    const startScreen = document.getElementById("start-screen");
+    const gameoverScreen = document.getElementById("gameover-screen");
+    const winScreen = document.getElementById("win-screen");
+    const livesDisplay = document.getElementById("lives-display");
+    const ballCountDisplay = document.getElementById("ball-count-display");
+    const finalStatsText = document.getElementById("final-stats");
+
+    function resizeCanvas() {
+        canvas.width = Math.min(window.innerWidth - 40, 500);
+        canvas.height = Math.min(window.innerHeight - 120, 700);
+    }
+    resizeCanvas();
+
+    let gameActive = false;
+    let balls = [];
+    let particles = [];
+    let playerLives = 3;
+    let invincibilityFrames = 0;
+    const ballSpawnInterval = 7000;
+    let lastSpawnTime = 0;
+    
+    const paddleHeight = 12;
+    const paddleWidth = 140;
+    let paddleX = (canvas.width - paddleWidth) / 2;
+    const aiPaddleSpeed = 0.45;
+
+    const brickRowCount = 6;
+    const brickColumnCount = 5;
+    const brickPadding = 15;
+    const brickOffsetTop = 100;
+    const brickOffsetLeft = 25;
+    let bricks = [];
+
+    // Constants for Physics
+    const MAX_VELOCITY = 10;
+    const FRICTION = 0.94;
+    const PLAYER_PULL_STRENGTH = 0.5;
+    const HUNT_STRENGTH = 0.25;
+    const EVASION_STRENGTH = 2.5; 
+    const EVASION_RADIUS = 160;
+
+    function createExplosion(x, y, color, count = 25) {
+        for (let i = 0; i < count; i++) {
+            particles.push({
+                x: x, y: y,
+                vx: (Math.random() - 0.5) * 15,
+                vy: (Math.random() - 0.5) * 15,
+                radius: Math.random() * 4 + 1,
+                color: color,
+                life: 1.0,
+                decay: Math.random() * 0.04 + 0.02
+            });
+        }
+    }
+
+    function updateAndDrawParticles() {
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx; p.y += p.vy; p.life -= p.decay;
+            if (p.life <= 0) { particles.splice(i, 1); continue; }
+            ctx.save();
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    function createBall(isInitial = false) {
+        const speed = 5 + (balls.length * 0.2);
+        return {
+            x: isInitial ? canvas.width / 2 : paddleX + paddleWidth / 2,
+            y: isInitial ? canvas.height - 150 : canvas.height - 40,
+            dx: speed * (Math.random() > 0.5 ? 1 : -1),
+            dy: -speed,
+            radius: 8
+        };
+    }
+
+    function initBricks() {
+        const availableWidth = canvas.width - (brickOffsetLeft * 2);
+        const brickWidth = (availableWidth - (brickPadding * (brickColumnCount - 1))) / brickColumnCount;
+        const brickHeight = 26;
+        bricks = [];
+        
+        for (let c = 0; c < brickColumnCount; c++) {
+            for (let r = 0; r < brickRowCount; r++) {
+                const isPlayer = (c === Math.floor(brickColumnCount/2) && r === brickRowCount - 1);
+                const bx = c * (brickWidth + brickPadding) + brickOffsetLeft;
+                const by = r * (brickHeight + brickPadding) + brickOffsetTop;
+                
+                // AIブロックの色を、黄色(#fbbf24 = Hue 45)から遠い「青・紫・シアン」系統(Hue 180-300)に設定
+                const aiHue = 180 + (r * 20); 
+                
+                bricks.push({ 
+                    x: bx, y: by, 
+                    vx: 0, vy: 0,
+                    status: 1, isPlayer: isPlayer,
+                    width: brickWidth, height: brickHeight,
+                    color: isPlayer ? "#fbbf24" : `hsla(${aiHue}, 85%, 50%, 0.9)`
+                });
+            }
+        }
+    }
+
+    let pointerX = canvas.width / 2;
+    let pointerY = canvas.height * 0.8;
+
+    document.addEventListener("mousemove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        pointerX = (e.clientX - rect.left) * (canvas.width / rect.width);
+        pointerY = (e.clientY - rect.top) * (canvas.height / rect.height);
+    });
+
+    document.addEventListener("touchmove", (e) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const touch = e.touches[0];
+        pointerX = (touch.clientX - rect.left) * (canvas.width / rect.width);
+        pointerY = (touch.clientY - rect.top) * (canvas.height / rect.height);
+    }, { passive: false });
+
+    function updatePhysics() {
+        const player = bricks.find(b => b.isPlayer);
+        
+        bricks.forEach(b => {
+            if (b.status === 0) return;
+
+            if (b.isPlayer) {
+                // マウスへの牽引力
+                const targetX = pointerX - b.width / 2;
+                const targetY = pointerY - b.height / 2;
+                b.vx += (targetX - b.x) * PLAYER_PULL_STRENGTH;
+                b.vy += (targetY - b.y) * PLAYER_PULL_STRENGTH;
+            } else {
+                // AIロジック
+                let evasionX = 0;
+                let evasionY = 0;
+                let isEvasive = false;
+
+                // 1. 回避AI：ボールの速度ベクトルを考慮した本気の回避
+                balls.forEach(ball => {
+                    const centerX = b.x + b.width / 2;
+                    const centerY = b.y + b.height / 2;
+                    const distB = Math.hypot(ball.x - centerX, ball.y - centerY);
+                    
+                    if (distB < EVASION_RADIUS) {
+                        // ボールの現在位置と未来の位置の両方から逃げる
+                        const angle = Math.atan2(centerY - ball.y, centerX - ball.x);
+                        evasionX += Math.cos(angle) * EVASION_STRENGTH;
+                        evasionY += Math.sin(angle) * EVASION_STRENGTH;
+                        isEvasive = true;
+                    }
+                });
+
+                if (isEvasive) {
+                    b.vx += evasionX;
+                    b.vy += evasionY;
+                } else if (player && player.status === 1) {
+                    // 2. 狩猟：プレイヤーを追い回す
+                    const dxP = (player.x + player.width/2) - (b.x + b.width/2);
+                    const dyP = (player.y + player.height/2) - (b.y + b.height/2);
+                    const distP = Math.hypot(dxP, dyP);
+                    if (distP > 5) {
+                        b.vx += (dxP / distP) * HUNT_STRENGTH;
+                        b.vy += (dyP / distP) * HUNT_STRENGTH;
+                    }
+                }
+                
+                b.vx += (Math.random() - 0.5) * 0.4;
+                b.vy += (Math.random() - 0.5) * 0.4;
+            }
+
+            b.vx *= FRICTION;
+            b.vy *= FRICTION;
+            const currentSpeed = Math.hypot(b.vx, b.vy);
+            if (currentSpeed > MAX_VELOCITY) {
+                b.vx = (b.vx / currentSpeed) * MAX_VELOCITY;
+                b.vy = (b.vy / currentSpeed) * MAX_VELOCITY;
+            }
+
+            b.x += b.vx;
+            b.y += b.vy;
+        });
+
+        // 物理的衝突解決（押し出し）
+        for (let step = 0; step < 2; step++) {
+            for (let i = 0; i < bricks.length; i++) {
+                for (let j = i + 1; j < bricks.length; j++) {
+                    const b1 = bricks[i];
+                    const b2 = bricks[j];
+                    if (b1.status === 0 || b2.status === 0) continue;
+
+                    const dx = (b1.x + b1.width / 2) - (b2.x + b2.width / 2);
+                    const dy = (b1.y + b1.height / 2) - (b2.y + b2.height / 2);
+                    const combinedHalfW = (b1.width + b2.width) / 2;
+                    const combinedHalfH = (b1.height + b2.height) / 2;
+
+                    const overlapX = combinedHalfW - Math.abs(dx);
+                    const overlapY = combinedHalfH - Math.abs(dy);
+
+                    if (overlapX > 0 && overlapY > 0) {
+                        if (overlapX < overlapY) {
+                            const sign = dx > 0 ? 1 : -1;
+                            b1.x += (overlapX / 2) * sign;
+                            b2.x -= (overlapX / 2) * sign;
+                            const totalV = b1.vx - b2.vx;
+                            b1.vx -= totalV * 0.1 * sign;
+                            b2.vx += totalV * 0.1 * sign;
+                        } else {
+                            const sign = dy > 0 ? 1 : -1;
+                            b1.y += (overlapY / 2) * sign;
+                            b2.y -= (overlapY / 2) * sign;
+                            const totalV = b1.vy - b2.vy;
+                            b1.vy -= totalV * 0.1 * sign;
+                            b2.vy += totalV * 0.1 * sign;
+                        }
+                    }
+                }
+            }
+        }
+
+        bricks.forEach(b => {
+            if (b.status === 0) return;
+            if (b.x < 0) { b.x = 0; b.vx = Math.abs(b.vx) * 0.5; }
+            if (b.x + b.width > canvas.width) { b.x = canvas.width - b.width; b.vx = -Math.abs(b.vx) * 0.5; }
+            if (b.y < 20) { b.y = 20; b.vy = Math.abs(b.vy) * 0.5; }
+            if (b.y + b.height > canvas.height - 120) { b.y = canvas.height - 120 - b.height; b.vy = -Math.abs(b.vy) * 0.5; }
+        });
+
+        if (invincibilityFrames > 0) invincibilityFrames--;
+    }
+
+    function collisionDetection() {
+        let survivors = 0;
+        
+        balls.forEach((ball) => {
+            if (ball.x + ball.dx > canvas.width - ball.radius || ball.x + ball.dx < ball.radius) ball.dx = -ball.dx;
+            if (ball.y + ball.dy < ball.radius) ball.dy = -ball.dy;
+            else if (ball.y + ball.dy > canvas.height - ball.radius - 5) {
+                if (ball.x > paddleX && ball.x < paddleX + paddleWidth) {
+                    const hitPoint = (ball.x - (paddleX + paddleWidth / 2)) / (paddleWidth / 2);
+                    ball.dx = hitPoint * Math.abs(ball.dy) * 1.4;
+                    ball.dy = -Math.abs(ball.dy);
+                } else ball.dy = -Math.abs(ball.dy);
+            }
+
+            bricks.forEach(b => {
+                if (b.status === 1) {
+                    if (ball.x + ball.radius > b.x && ball.x - ball.radius < b.x + b.width && 
+                        ball.y + ball.radius > b.y && ball.y - ball.radius < b.y + b.height) {
+                        
+                        const dxLeft = Math.abs((ball.x + ball.radius) - b.x);
+                        const dxRight = Math.abs((ball.x - ball.radius) - (b.x + b.width));
+                        const dyTop = Math.abs((ball.y + ball.radius) - b.y);
+                        const dyBottom = Math.abs((ball.y - ball.radius) - (b.y + b.height));
+                        const min = Math.min(dxLeft, dxRight, dyTop, dyBottom);
+                        if (min === dyTop || min === dyBottom) ball.dy *= -1; else ball.dx *= -1;
+
+                        if (b.isPlayer) {
+                            if (invincibilityFrames === 0) {
+                                playerLives--;
+                                updateLivesUI();
+                                createExplosion(ball.x, ball.y, "#ef4444", 50);
+                                if (playerLives <= 0) {
+                                    gameOver();
+                                } else {
+                                    invincibilityFrames = 120; 
+                                }
+                            }
+                        } else {
+                            createExplosion(ball.x, ball.y, b.color, 30);
+                            b.status = 0;
+                        }
+                    }
+                }
+            });
+        });
+
+        bricks.forEach(b => { if(b.status === 1 && !b.isPlayer) survivors++ });
+        ballCountDisplay.innerText = `BALLS: ${balls.length}`;
+        if (survivors === 0) victory();
+    }
+
+    function updateLivesUI() {
+        livesDisplay.innerHTML = "";
+        for (let i = 0; i < playerLives; i++) {
+            const heart = document.createElement("span");
+            heart.className = "life-heart";
+            heart.innerText = "❤";
+            livesDisplay.appendChild(heart);
+        }
+    }
+
+    function draw() {
+        if (!gameActive) return;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const now = Date.now();
+        if (now - lastSpawnTime > ballSpawnInterval && balls.length < 25) {
+            balls.push(createBall());
+            lastSpawnTime = now;
+        }
+
+        let targetBall = null;
+        let lowestY = -1;
+        balls.forEach(ball => {
+            if (ball.dy > 0 && ball.y > lowestY) { lowestY = ball.y; targetBall = ball; }
+        });
+        if (!targetBall && balls.length > 0) targetBall = balls[0];
+        if (targetBall) {
+            let paddleTarget = targetBall.x - paddleWidth / 2;
+            paddleX += (paddleTarget - paddleX) * aiPaddleSpeed;
+            paddleX = Math.max(0, Math.min(canvas.width - paddleWidth, paddleX));
+        }
+
+        updatePhysics();
+        updateAndDrawParticles();
+
+        bricks.forEach(b => {
+            if (b.status === 1) {
+                if (b.isPlayer && invincibilityFrames > 0 && Math.floor(invincibilityFrames / 8) % 2 === 0) return;
+                
+                ctx.save();
+                ctx.fillStyle = b.color;
+                if (b.isPlayer) {
+                    ctx.shadowBlur = 30;
+                    ctx.shadowColor = b.color;
+                    ctx.strokeStyle = "#fff";
+                    ctx.lineWidth = 3;
+                }
+                ctx.beginPath();
+                ctx.roundRect(b.x, b.y, b.width, b.height, 8);
+                ctx.fill();
+                if (b.isPlayer) ctx.stroke();
+                ctx.restore();
+            }
+        });
+
+        balls.forEach(ball => {
+            ball.x += ball.dx;
+            ball.y += ball.dy;
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fillStyle = "#fff";
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = "#fff";
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.closePath();
+        });
+
+        ctx.beginPath();
+        ctx.roundRect(paddleX, canvas.height - paddleHeight - 10, paddleWidth, paddleHeight, 6);
+        ctx.fillStyle = "#1e1b4b";
+        ctx.fill();
+        ctx.strokeStyle = "#3730a3";
+        ctx.stroke();
+        ctx.closePath();
+
+        collisionDetection();
+        requestAnimationFrame(draw);
+    }
+
+    function startGame() {
+        startScreen.classList.add("hidden");
+        resetValues();
+        gameActive = true;
+        lastSpawnTime = Date.now();
+        draw();
+    }
+
+    function resetValues() {
+        balls = [createBall(true)];
+        particles = [];
+        playerLives = 3;
+        invincibilityFrames = 0;
+        updateLivesUI();
+        initBricks();
+        paddleX = (canvas.width - paddleWidth) / 2;
+        pointerX = canvas.width / 2;
+        pointerY = canvas.height * 0.8;
+    }
+
+    function gameOver() {
+        gameActive = false;
+        let count = 0;
+        bricks.forEach(b => { if(b.status && !b.isPlayer) count++ });
+        finalStatsText.innerText = `集団に押しつぶされました... 残りAI: ${count}`;
+        gameoverScreen.classList.remove("hidden");
+    }
+
+    function victory() {
+        gameActive = false;
+        winScreen.classList.remove("hidden");
+    }
+
+    function resetGame() {
+        gameoverScreen.classList.add("hidden");
+        winScreen.classList.add("hidden");
+        startGame();
+    }
+
+    window.addEventListener('resize', () => {
+        resizeCanvas();
+        if (gameActive) resetValues();
+    });
+
+    initBricks();
+    updateLivesUI();
+</script>
+
+</body>
+</html>
